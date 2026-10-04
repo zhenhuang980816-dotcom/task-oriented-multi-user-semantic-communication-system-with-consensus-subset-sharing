@@ -1,0 +1,74 @@
+{
+  "n_points": 336,
+  "frac_measured_ge_g_min": 0.9880952380952381,
+  "frac_ge_minus_rmse": 1.0,
+  "min_margin": -0.0008757749119426284,
+  "mean_margin": 0.08235545534367276,
+  "worst": [
+    {
+      "partition": "subset",
+      "lm": "ViT-L-14",
+      "task": "ret",
+      "K": 4,
+      "corr": "medium",
+      "delta": 0.3,
+      "snr_sh_db": 20.0,
+      "snr_pr_db": 15.0,
+      "measured": 0.4539999961853027,
+      "g_at_min": 0.4548757710972453,
+      "margin": -0.0008757749119426284
+    },
+    {
+      "partition": "subset",
+      "lm": "ViT-L-14",
+      "task": "cls",
+      "K": 4,
+      "corr": "medium",
+      "delta": 0.3,
+      "snr_sh_db": 20.0,
+      "snr_pr_db": 15.0,
+      "measured": 0.7133749723434448,
+      "g_at_min": 0.7142152365816659,
+      "margin": -0.0008402642382210335
+    },
+    {
+      "partition": "mdma",
+      "lm": "ViT-L-14",
+      "task": "cls",
+      "K": 4,
+      "corr": "medium",
+      "delta": 0.3,
+      "snr_sh_db": 20.0,
+      "snr_pr_db": 15.0,
+      "measured": 0.705633302529653,
+      "g_at_min": 0.7062798032262114,
+      "margin": -0.0006465006965584719
+    },
+    {
+      "partition": "subset",
+      "lm": "ViT-L-14",
+      "task": "cls",
+      "K": 4,
+      "corr": "medium",
+      "delta": 0.6,
+      "snr_sh_db": 20.0,
+      "snr_pr_db": 15.0,
+      "measured": 0.7023916443188986,
+      "g_at_min": 0.702761129416069,
+      "margin": -0.0003694850971704966
+    },
+    {
+      "partition": "subset",
+      "lm": "ViT-L-14",
+      "task": "cls",
+      "K": 4,
+      "corr": "medium",
+      "delta": 0.3,
+      "snr_sh_db": 15.0,
+      "snr_pr_db": 10.0,
+      "measured": 0.7037666440010071,
+      "g_at_min": 0.7036088839951335,
+      "margin": 0.00015776000587353067
+    }
+  ]
+}

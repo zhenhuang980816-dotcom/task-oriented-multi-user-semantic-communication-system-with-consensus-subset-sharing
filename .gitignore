@@ -1,0 +1,16 @@
+# datasets, caches (embeddings, checkpoints, user groups), and results stay out of the repository
+/data/
+/cache/
+/results/
+*.pt
+*.npy
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
