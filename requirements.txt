@@ -1,7 +1,9 @@
-# Multi-User Semantic Communication Based on Large Models
+# Task-Oriented Multi-User Semantic Communication System With Consensus Subset Sharing
 # Author: Huang Zhen
-# Last modified: 2026-10-04
-# Python >= 3.10; install PyTorch for your CUDA version first (https://pytorch.org)
+# Last modified: 2026-12-10
+# Python >= 3.10; install PyTorch for your CUDA version first (https://pytorch.org).
+# Versions of the runs of the paper: Python 3.11, torch 2.10.0, torchvision 0.25.0, open_clip_torch 3.3.0,
+# numpy 2.4.6, scipy 1.17.1, pandas 3.0.6, pyyaml 6.0.3, pillow 12.3.0, tqdm 4.70.1.
 torch>=2.4
 torchvision>=0.19
 open_clip_torch>=2.24

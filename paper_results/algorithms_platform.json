@@ -1,0 +1,29 @@
+{
+  "start": {
+    "cpu_model": "Intel(R) Xeon(R) Gold 6148 CPU @ 2.40GHz",
+    "python": "3.11.16",
+    "numpy": "2.4.6",
+    "machine": "x86_64",
+    "threads_env": {
+      "OMP_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "NUMEXPR_NUM_THREADS": "1"
+    }
+  },
+  "end": {
+    "cpu_model": "Intel(R) Xeon(R) Gold 6148 CPU @ 2.40GHz",
+    "python": "3.11.16",
+    "numpy": "2.4.6",
+    "machine": "x86_64",
+    "threads_env": {
+      "OMP_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "NUMEXPR_NUM_THREADS": "1"
+    }
+  },
+  "seconds": 2550.3241336345673,
+  "instances": 2100,
+  "timer": "time.perf_counter, one call per method and instance"
+}

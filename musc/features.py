@@ -1,7 +1,7 @@
-# Multi-User Semantic Communication Based on Large Models
+# Task-Oriented Multi-User Semantic Communication System With Consensus Subset Sharing
 # Author: Huang Zhen
-# Last modified: 2026-10-04
-"""Frozen CLIP image and text encoders (open_clip, OpenAI weights)."""
+# Last modified: 2026-12-10
+"""Frozen CLIP image and text encoders (open_clip, pretrained='openai') of Section II-A."""
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -10,7 +10,7 @@ from tqdm import tqdm
 
 def load_clip(name, device):
     """CLIP model, image preprocessing, and tokenizer. The OpenAI weights were trained with QuickGELU, which recent
-    open_clip versions only enable on request (without it the zero-shot accuracy drops by several points)."""
+    open_clip versions only switch on when asked (force_quick_gelu=True)."""
     import open_clip
     model, _, preprocess = open_clip.create_model_and_transforms(name, pretrained="openai", device=device,
                                                                  force_quick_gelu=True)
@@ -19,14 +19,17 @@ def load_clip(name, device):
 
 
 @torch.no_grad()
-def encode_loader(encode_fn, loader, device, amp=True, desc="encode"):
-    """Run the frozen image encoder over a DataLoader yielding (images, index). Returns L2-normalized (N, D)."""
+def encode_loader(encode_fn, loader, device, normalize=True, amp=True, desc="encode"):
+    """Run the frozen image encoder over a DataLoader yielding (images, idx). Returns float32 (N, D)."""
     feats, idxs = [], []
     for x, idx in tqdm(loader, desc=desc, mininterval=30):
         x = x.to(device, non_blocking=True)
         with torch.autocast("cuda", dtype=torch.float16, enabled=amp and x.is_cuda):
             f = encode_fn(x)
-        feats.append(F.normalize(f.float(), dim=-1).cpu())
+        f = f.float()
+        if normalize:
+            f = F.normalize(f, dim=-1)
+        feats.append(f.cpu())
         idxs.append(idx)
     feats, idxs = torch.cat(feats), torch.cat(idxs)
     out = torch.empty_like(feats)
@@ -36,6 +39,7 @@ def encode_loader(encode_fn, loader, device, amp=True, desc="encode"):
 
 @torch.no_grad()
 def encode_texts(model, tokenizer, texts, device, batch_size=512):
+    """L2-normalized text embeddings of a list of strings."""
     out = []
     for i in range(0, len(texts), batch_size):
         tok = tokenizer(texts[i:i + batch_size]).to(device)
@@ -57,6 +61,6 @@ def class_text_embeddings(model, tokenizer, classnames, templates, device):
 
 
 def imagenet_prompts():
-    """ImageNet class names and the prompt templates (e.g. 'a photo of a {class}.') released with CLIP."""
+    """ImageNet class names and the prompt templates of CLIP."""
     from open_clip.zero_shot_metadata import IMAGENET_CLASSNAMES, OPENAI_IMAGENET_TEMPLATES
     return list(IMAGENET_CLASSNAMES), list(OPENAI_IMAGENET_TEMPLATES)

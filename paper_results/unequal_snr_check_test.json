@@ -1,0 +1,93 @@
+{
+  "n_points": 336,
+  "deltas": [
+    0.2,
+    0.4,
+    0.6,
+    0.8
+  ],
+  "n_measured_ge_g_min": 329,
+  "frac_measured_ge_g_min": 0.9791666666666666,
+  "n_within_fit_margin": 335,
+  "min_margin": -0.005601104654333833,
+  "mean_margin": 0.08303719322695967,
+  "by_task": {
+    "cls": {
+      "n": 168,
+      "n_ge": 168,
+      "min_margin": 0.0011044578616645762
+    },
+    "ret": {
+      "n": 168,
+      "n_ge": 161,
+      "min_margin": -0.005601104654333833
+    }
+  },
+  "worst": [
+    {
+      "partition": "CSS",
+      "lm": "ViT-L-14",
+      "task": "ret",
+      "K": 4,
+      "corr": "medium",
+      "delta": 0.2,
+      "snr_sh_db": 20.0,
+      "snr_pr_db": 15.0,
+      "measured": 0.4529166618982951,
+      "g_at_min": 0.45851776655262894,
+      "margin": -0.005601104654333833
+    },
+    {
+      "partition": "CSS",
+      "lm": "ViT-L-14",
+      "task": "ret",
+      "K": 4,
+      "corr": "medium",
+      "delta": 0.2,
+      "snr_sh_db": 15.0,
+      "snr_pr_db": 10.0,
+      "measured": 0.4370499849319458,
+      "g_at_min": 0.4418850302480036,
+      "margin": -0.004835045316057773
+    },
+    {
+      "partition": "CSS",
+      "lm": "ViT-L-14",
+      "task": "ret",
+      "K": 4,
+      "corr": "medium",
+      "delta": 0.4,
+      "snr_sh_db": 20.0,
+      "snr_pr_db": 15.0,
+      "measured": 0.4483833312988281,
+      "g_at_min": 0.4516901138267706,
+      "margin": -0.0033067825279424756
+    },
+    {
+      "partition": "CSS",
+      "lm": "ViT-L-14",
+      "task": "ret",
+      "K": 4,
+      "corr": "medium",
+      "delta": 0.2,
+      "snr_sh_db": 20.0,
+      "snr_pr_db": 10.0,
+      "measured": 0.4405833184719085,
+      "g_at_min": 0.4418850302480036,
+      "margin": -0.0013017117760950603
+    },
+    {
+      "partition": "CSS",
+      "lm": "ViT-L-14",
+      "task": "ret",
+      "K": 4,
+      "corr": "medium",
+      "delta": 0.4,
+      "snr_sh_db": 15.0,
+      "snr_pr_db": 10.0,
+      "measured": 0.4336833159128825,
+      "g_at_min": 0.43495705609921725,
+      "margin": -0.0012737401863347486
+    }
+  ]
+}

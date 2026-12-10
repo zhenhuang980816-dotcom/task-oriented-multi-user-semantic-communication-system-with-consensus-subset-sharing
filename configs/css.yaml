@@ -1,0 +1,45 @@
+# Task-Oriented Multi-User Semantic Communication System With Consensus Subset Sharing
+# Author: Huang Zhen
+# Last modified: 2026-12-10
+# Settings of the CSS experiments: halves, request groups, sweeps, and validation (Sections III-A and V).
+split:
+  seed: 20261013                  # permutation seed of the image indices (+ index of the dataset)
+  datasets: [imagenet, coco]      # ImageNet validation set (50,000 images), MSCOCO 5k test set
+
+groups:
+  seed: 2026                      # seed of the groups of one half: seed + 1000 (1 + half) + 10 dataset + correlation
+  n_groups: {imagenet: 10000, coco: 5000}                # request groups per half
+  K_max: 8
+  cluster_size: {high: 20, medium: 200}                 # mean k-means cluster size inside each half
+
+mixed:                            # mixed-task groups: two ImageNet (classification) and two MSCOCO (retrieval) images
+  n_groups: 10000
+  n_imagenet: 2
+  n_coco: 2
+  cluster_size: 200               # medium correlation: joint k-means of the ImageNet and MSCOCO images of one half
+  seed: 2026500
+
+sweep:
+  deltas: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
+  medium_K: [2, 3, 4, 5, 6, 7, 8]
+  other_corr: [high, low]
+  other_corr_K: [4]
+  adoption_K: [4]                 # adoption tolerances tau_k(delta_0, delta_k) of single-task groups
+  adoption_corr: [medium, low]
+  unequal_snr_deltas: [0.2, 0.4, 0.6, 0.8]             # unequal broadcast / private SNRs (held-out half, K = 4)
+  unequal_snr_grid: [-10.0, -5.0, 0.0, 5.0, 10.0, 15.0, 20.0]
+  adoption_check_levels: [0.5, 0.6, 0.7, 0.8]          # broadcast levels of the adoption check (held-out half)
+  partition_snr: [10.0, 0.0]      # partition comparison (plus the noiseless point)
+
+model_check:                      # SNR threshold check on the held-out half
+  rho: [0.8, 0.825, 0.85, 0.875, 0.9, 0.925, 0.95]
+
+closed_loop:                      # held-out validation of the allocations (Fig. 9(b))
+  corr: medium
+  n_real: 50                      # channel realizations per P_tot
+  seed_offset: 950
+
+algorithm_check:                  # optimality of Algorithm 1 (Fig. 9(a))
+  n_per_ptot: 100                 # instances per (K, P_tot)
+  ptot: [15.0, 20.0, 25.0]
+  k_exhaustive: 6

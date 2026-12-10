@@ -1,7 +1,7 @@
-# Multi-User Semantic Communication Based on Large Models
+# Task-Oriented Multi-User Semantic Communication System With Consensus Subset Sharing
 # Author: Huang Zhen
-# Last modified: 2026-10-04
-"""Cached embeddings (CACHE_ROOT/emb/<model>/<name>.npy) and the task evaluator of each dataset."""
+# Last modified: 2026-12-10
+"""Cached embeddings (CACHE_ROOT/emb/<model>/) and the task evaluator of each dataset."""
 import json
 
 import numpy as np
@@ -9,7 +9,7 @@ import numpy as np
 from .paths import emb_dir
 from .tasks import TaskEvaluator
 
-# evaluation set, task, and metric of each dataset
+# evaluation set and task of each dataset: ImageNet-1k validation set (50,000 images), MSCOCO 5k test set
 EVAL_SETS = {
     "imagenet": {"split": "imagenet_val", "task": "cls", "metric": "top1"},
     "coco": {"split": "coco_test", "task": "ret", "metric": "R@1"},
@@ -38,11 +38,12 @@ def load_emb(model, name, mmap=False):
 
 
 def load_train_set(model, names):
+    """JSCC training embeddings: the listed embedding sets, concatenated."""
     return np.concatenate([load_emb(model, n) for n in names]).astype(np.float32)
 
 
 def evaluator_for(model, dataset, device):
-    """Returns (evaluator, evaluation embeddings (N, D), dataset spec)."""
+    """Returns (evaluator, evaluation embeddings (N, D), spec) for one dataset."""
     spec = EVAL_SETS[dataset]
     f = load_emb(model, spec["split"]).astype(np.float32)
     if dataset == "coco":

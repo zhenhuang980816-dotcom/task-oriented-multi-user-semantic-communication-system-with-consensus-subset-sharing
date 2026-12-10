@@ -1,6 +1,6 @@
-# Multi-User Semantic Communication Based on Large Models
+# Task-Oriented Multi-User Semantic Communication System With Consensus Subset Sharing
 # Author: Huang Zhen
-# Last modified: 2026-10-04
+# Last modified: 2026-12-10
 """Image datasets. Images are read lazily; only file lists, labels, and captions are built here.
 
 Expected layout under DATA_ROOT (see README.md):
@@ -8,14 +8,13 @@ Expected layout under DATA_ROOT (see README.md):
     imagenet/train/<wnid>/*.JPEG      ImageNet-1k training set (a fixed subset of 100 images per class is used)
     coco/train2014/*.jpg, coco/val2014/*.jpg
     coco/dataset_coco.json            Karpathy split of MSCOCO 2014
-The sorted wnid order of the class folders is the standard ImageNet label order used by the CLIP class names.
+The sorted wnid order of the class folders is the standard ImageNet label order of the CLIP class names.
 
-The images are ordered as in the experiments of the paper, so that the same seeds give the same user groups: the
-validation images by file name (ILSVRC2012_val_00000001.JPEG, ...), the training subset by class and by file name
-within a class. The training subset of the paper is listed in splits/imagenet_train100.txt.
+The images are ordered as in the experiments of the paper, so that the same seeds give the same halves and request
+groups: the validation images by file name (ILSVRC2012_val_00000001.JPEG, ...), the training subset by class and by
+file name within a class. The training subset of the paper is listed in splits/imagenet_train100.txt.
 """
 import json
-import random
 from pathlib import Path
 
 import numpy as np
@@ -41,20 +40,20 @@ class ImageListDataset(Dataset):
             return self.transform(im.convert("RGB")), i
 
 
-def imagenet_split(split, root=None, file_list=None, per_class=None, seed=0):
+def imagenet_split(split, root=None, file_list=None):
     """Image files, labels, and wnids of an ImageNet split.
 
-    file_list: text file with one '<wnid>/<file name>' per line, the images to use (training subset of the paper:
-    splits/imagenet_train100.txt). Without a list, per_class: keep per_class images of every class, drawn as the
-    subset of the paper was drawn from the official training archive: classes in wnid order, the files of a class
-    sorted by name, random.Random(seed).sample of their positions.
+    split 'val': all images of the class folders. split 'train': the images listed in file_list, a text file with one
+    '<wnid>/<file name>' per line (training subset of the paper: splits/imagenet_train100.txt, 100 images per class).
     """
     base = Path(root or DATA_ROOT) / "imagenet" / split
     wnids = sorted(p.name for p in base.iterdir() if p.is_dir())
     if len(wnids) != 1000:
         raise RuntimeError(f"expected 1000 class folders in {base}, found {len(wnids)}")
     y = {w: i for i, w in enumerate(wnids)}
-    if file_list is not None:
+    if split == "train":
+        if file_list is None:
+            raise ValueError("the ImageNet training subset needs its file list (splits/imagenet_train100.txt)")
         rel = [line.strip() for line in Path(file_list).read_text().splitlines() if line.strip()]
         files = [base / r for r in rel]
         missing = [f for f in files if not f.exists()]
@@ -62,12 +61,9 @@ def imagenet_split(split, root=None, file_list=None, per_class=None, seed=0):
             raise FileNotFoundError(f"{len(missing)} listed images missing under {base}, e.g. {missing[0]}")
         labels = [y[Path(r).parent.name] for r in rel]
     else:
-        rng = random.Random(seed)
         files, labels = [], []
         for w in wnids:
-            fs = sorted((p for p in (base / w).iterdir() if p.suffix.lower() in IMG_EXT), key=lambda p: p.name)
-            if per_class is not None:
-                fs = [fs[j] for j in sorted(rng.sample(range(len(fs)), min(per_class, len(fs))))]
+            fs = sorted(p for p in (base / w).iterdir() if p.suffix.lower() in IMG_EXT)
             files += fs
             labels += [y[w]] * len(fs)
     order = sorted(range(len(files)), key=lambda i: files[i].name if split == "val" else (labels[i], files[i].name))

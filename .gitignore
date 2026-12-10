@@ -1,9 +1,8 @@
-# datasets, caches (embeddings, checkpoints, user groups), and results stay out of the repository
+# datasets, caches (embeddings, JSCC checkpoint), and results stay out of the repository
 /data/
 /cache/
 /results/
 *.pt
-*.npy
 
 # Python
 __pycache__/

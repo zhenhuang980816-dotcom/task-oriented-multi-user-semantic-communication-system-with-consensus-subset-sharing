@@ -1,12 +1,13 @@
-# Multi-User Semantic Communication Based on Large Models
+# Task-Oriented Multi-User Semantic Communication System With Consensus Subset Sharing
 # Author: Huang Zhen
-# Last modified: 2026-10-04
-"""Joint source-channel encoder T_alpha and decoder R_beta (Section III-A).
+# Last modified: 2026-12-10
+"""Semantic encoder (JSCC encoder) and semantic decoder (JSCC decoder) of Section II-A, eqs. (1), (2), and (4).
 
-Encoder: MLP D -> 1024 -> 1024 -> 2L (LayerNorm + GELU after each hidden layer), reshaped to L complex tokens and
-normalized to (1/L)||s||^2 = 1. Decoder: the symmetric MLP 2L -> 1024 -> 1024 -> D.
-Training: the SNR of every sample is drawn uniformly from [snr_lo, snr_hi] dB, equalized AWGN channel, and the loss
-1 - cos(f, f_hat) between the original and recovered CLIP embeddings (no task labels).
+Encoder: MLP D -> 1024 -> 1024 -> 2L (LayerNorm and GELU after each hidden layer); the output is read as L complex
+symbols and scaled to unit average power, (1/L)||s||^2 = 1.
+Decoder: MLP 2L -> 1024 -> 1024 -> D.
+Training: per-sample SNR ~ U[snr_lo, snr_hi] dB over the equalized AWGN channel, cosine loss 1 - cos(f, f_hat) of
+eq. (4); no task label is used.
 """
 import copy
 import math
@@ -29,36 +30,38 @@ def _mlp(d_in, d_hidden, d_out):
 
 
 class JSCC(nn.Module):
-    def __init__(self, dim, n_tokens, hidden=1024):
+    def __init__(self, dim, n_symbols, hidden=1024):
         super().__init__()
-        self.dim, self.L = dim, n_tokens
-        self.enc = _mlp(dim, hidden, 2 * n_tokens)
-        self.dec = _mlp(2 * n_tokens, hidden, dim)
+        self.dim, self.L = dim, n_symbols
+        self.enc = _mlp(dim, hidden, 2 * n_symbols)
+        self.dec = _mlp(2 * n_symbols, hidden, dim)
 
     def encode(self, f):
-        """f: (N, D) -> unit-power tokens (N, L, 2)."""
-        return power_normalize(self.enc(f).view(-1, self.L, 2))[0]
+        """f: (N, D) image embeddings -> unit-power symbols (N, L, 2), eq. (1)."""
+        s = self.enc(f).view(-1, self.L, 2)
+        return power_normalize(s)[0]
 
     def decode(self, s_hat):
-        """s_hat: (..., L, 2) -> recovered embedding (..., D)."""
+        """s_hat: (..., L, 2) received symbols -> recovered embedding (..., D), eq. (2)."""
         return self.dec(s_hat.flatten(-2))
 
     def forward(self, f, snr_db, generator=None):
         return self.decode(awgn(self.encode(f), snr_db, generator))
 
     def config(self):
-        return {"dim": self.dim, "n_tokens": self.L, "hidden": self.enc[0].out_features}
+        return {"dim": self.dim, "n_symbols": self.L, "hidden": self.enc[0].out_features}
 
 
 def cosine_loss(f, f_hat):
+    """Training loss of eq. (4)."""
     return (1.0 - F.cosine_similarity(f, f_hat, dim=-1)).mean()
 
 
 def train_jscc(model, f_train, f_val, cfg, device, log=print):
-    """AdamW with cosine annealing and early stopping on the validation loss.
+    """Train with AdamW and cosine annealing, early stopping on the validation loss.
 
-    f_train, f_val: float tensors (N, D). cfg keys: lr, weight_decay, batch_size, max_epochs, patience, snr_lo,
-    snr_hi, seed. Returns (best model, history).
+    f_train / f_val: float tensors (N, D) (moved to device). cfg keys: lr, weight_decay, batch_size, max_epochs,
+    patience, snr_lo, snr_hi, seed. Returns (best model, history).
     """
     model = model.to(device)
     f_train, f_val = f_train.to(device), f_val.to(device)
@@ -79,7 +82,8 @@ def train_jscc(model, f_train, f_val, cfg, device, log=print):
         with torch.no_grad():
             for i in range(0, len(f_val), 8192):
                 f = f_val[i:i + 8192]
-                tot += cosine_loss(f, model.decode(awgn(model.encode(f), snr_val[i:i + 8192], gv))).item() * len(f)
+                s_hat = awgn(model.encode(f), snr_val[i:i + 8192], gv)
+                tot += cosine_loss(f, model.decode(s_hat)).item() * len(f)
         model.train()
         return tot / len(f_val)
 
@@ -92,7 +96,8 @@ def train_jscc(model, f_train, f_val, cfg, device, log=print):
         for i in range(steps):
             f = f_train[perm[i * bs:(i + 1) * bs]]
             snr = torch.empty(len(f), device=device).uniform_(cfg["snr_lo"], cfg["snr_hi"], generator=g)
-            loss = cosine_loss(f, model.decode(awgn(model.encode(f), snr, g)))
+            s_hat = awgn(model.encode(f), snr, g)
+            loss = cosine_loss(f, model.decode(s_hat))
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
@@ -120,15 +125,10 @@ def save_jscc(model, path, extra=None):
 
 
 def load_jscc(path, device="cpu"):
-    """Load a checkpoint written by save_jscc. Checkpoints of the experiment code of the paper are read as well: they
-    call the number of tokens n_symbols and carry an input standardization, which is the identity for CLIP embeddings
-    and is dropped here (the standardized ResNet-50 control of the paper is not part of this repository)."""
-    ck = torch.load(path, map_location=device, weights_only=False)
-    c, state = ck["config"], dict(ck["state_dict"])
-    mean, std = state.pop("feat_mean", None), state.pop("feat_std", None)
-    identity = (mean is None or not bool(mean.any())) and (std is None or bool((std == 1).all()))
-    if c.get("standardize") or not identity:
-        raise ValueError(f"{path}: JSCC with input standardization (ResNet-50 control), not supported")
-    model = JSCC(c["dim"], c.get("n_tokens", c.get("n_symbols")), c["hidden"])
-    model.load_state_dict(state)
+    """Load a checkpoint written by save_jscc. The identity input-scaling buffers 'feat_mean' and 'feat_std' that the
+    checkpoint of the paper also carries (zeros and ones for CLIP embeddings) are not used and are skipped."""
+    ck = torch.load(path, map_location=device, weights_only=False)       # own checkpoints (config + versions)
+    c = ck["config"]
+    model = JSCC(c["dim"], c["n_symbols"], c["hidden"])
+    model.load_state_dict({k: v for k, v in ck["state_dict"].items() if k not in ("feat_mean", "feat_std")})
     return model.to(device).eval(), ck.get("extra", {})

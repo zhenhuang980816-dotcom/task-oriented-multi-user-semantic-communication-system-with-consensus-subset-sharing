@@ -1,59 +1,49 @@
-# Multi-User Semantic Communication Based on Large Models
+# Task-Oriented Multi-User Semantic Communication System With Consensus Subset Sharing
 # Author: Huang Zhen
-# Last modified: 2026-10-04
-# Settings of the experiments in Section V.
+# Last modified: 2026-12-10
+# System, codec, evaluation, and simulation parameters (Sections II and V-A).
 seed: 2026
 
-extract:
+extract:                          # frozen CLIP ViT-L/14 encoders (scripts/01_extract_features.py)
   batch_size: 256
-  num_workers: 8
-  imagenet_train_per_class: 100    # JSCC training: 100 images per class of the ImageNet-1k training set,
-  imagenet_train_list: splits/imagenet_train100.txt   # the images used in the paper (null: draw them with seed)
+  num_workers: 12
+  imagenet_train_list: splits/imagenet_train100.txt   # ImageNet training subset, 100 images per class
 
-jscc:
-  L: 80                            # semantic tokens (complex channel symbols) per image
-  hidden: 1024
+jscc:                             # JSCC encoder and decoder (scripts/02_train_jscc.py)
+  hidden: 1024                    # two hidden layers of 1,024 neurons
+  L: 80                           # complex symbols per image
   lr: 1.0e-3
   weight_decay: 1.0e-4
   batch_size: 2048
   max_epochs: 300
-  patience: 40                     # early stopping on the validation loss
-  snr_lo: -10.0                    # training SNR ~ U[snr_lo, snr_hi] dB
+  patience: 40                    # early stopping on the validation loss
+  snr_lo: -10.0                   # training SNR ~ U[snr_lo, snr_hi] dB
   snr_hi: 20.0
   val_fraction: 0.05
-  train_sets: [imagenet_train100, coco_train]   # embedding sets (ImageNet subset and MSCOCO Karpathy train)
+  train_sets: [imagenet_train100, coco_train]           # embedding sets in cache/emb/ViT-L-14/
 
 eval:
-  snr_db: {start: -15, stop: 25, step: 1}       # SNR grid of the performance characterization
-  noise_reps: 3                                 # noise realizations per SNR
+  snr_db: {start: -15, stop: 25, step: 1}               # measured SNR interval (dB)
+  noise_reps: 3                   # noise realizations per measured point
 
-sweep:
-  deltas: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
-  K: [2, 3, 4, 5, 6, 7, 8]
-  K_max: 8
-  corr: [high, medium, low]
-  n_groups: {imagenet: 10000, coco: 5000}
-  grouping_model: ViT-L-14         # embedding space in which the user groups are formed
-  cluster_size: {high: 20, medium: 200}
-
-sim:
+sim:                              # simulation setting of Section V-A
   K: 4
-  retrieval_fraction: 0.5          # two classification users and two retrieval users
-  d_min_m: 50                      # users uniformly distributed in a ring of radii 50 m and 500 m
+  d_min_m: 50
   d_max_m: 500
-  pathloss_db: {a: 128.1, b: 37.6} # path loss a + b log10(d / km) dB, Rayleigh fading
+  pathloss_db: {a: 128.1, b: 37.6}                      # PL = a + b log10(d / km) dB, Rayleigh fading
   bandwidth_hz: 10.0e+6
   n0_dbm_hz: -174.0
   p_tot_dbm: 20.0
-  n_img: 1000                      # images per user and frame
-  rho: 0.9                         # requirement g_th = rho * performance without sharing and channel noise
-  fit_margin: 0.005                # margin Delta g added to g_th in the SNR thresholds
-  sor_max: 0.8                     # SOR set Phi = {0, 0.1, ..., 0.8}
-  n_channel: 5000                  # channel realizations per setting
+  p_tot_dbm_sweep: [10, 15, 20, 25, 30, 35, 40]
+  n_img: 1000                     # images per user in the payload latency (common scale factor)
+  retrieval_fraction: 0.5         # two classification and two retrieval users at K = 4
+  rho: 0.9                        # requirement g_th = rho g_ref
+  fit_margin: 0.005               # Delta g: design target g~ = g_th + Delta g
+  adoption_ratio_max: 0.8         # Phi = {0, 0.1, ..., 0.8}
+  rho_sweep: [0.8, 0.825, 0.85, 0.875, 0.9, 0.925, 0.95]
+  K_sweep: [2, 3, 4, 5, 6, 7, 8]
+  retrieval_K: 8                  # task-mix sweep: fraction of retrieval users in steps of 1/8
+  example_K: 8                    # allocation example of Fig. 8(c)
+  n_channel: 5000                 # channel realizations per setting
   default_lm: ViT-L-14
   default_corr: medium
-  p_tot_dbm_sweep: [10, 15, 20, 25, 30, 35, 40]
-  K_sweep: [2, 3, 4, 5, 6, 7, 8]
-  rho_sweep: [0.8, 0.825, 0.85, 0.875, 0.9, 0.925, 0.95]
-  retrieval_K: 8                   # fraction of retrieval users in steps of 1/8
-  single_K: 8                      # allocation example

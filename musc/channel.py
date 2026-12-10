@@ -1,11 +1,11 @@
-# Multi-User Semantic Communication Based on Large Models
+# Task-Oriented Multi-User Semantic Communication System With Consensus Subset Sharing
 # Author: Huang Zhen
-# Last modified: 2026-10-04
-"""Equalized AWGN channel for complex semantic tokens.
+# Last modified: 2026-12-10
+"""Equalized AWGN channel for complex semantic symbols.
 
-Complex tokens are stored as real tensors of shape (..., L, 2) (last axis: real and imaginary parts). After
-equalization, a unit-power token stream received at SNR gamma is s + n with n ~ CN(0, 1/gamma), i.e. each real
-component of the noise has variance 1/(2 gamma).
+Complex symbols are stored as real tensors of shape (..., L, 2) (last axis: real and imaginary parts). After
+equalization, a unit-power symbol stream received at SNR gamma is s + n with n ~ CN(0, 1/gamma), so each real
+component of the noise has variance 1/(2 gamma) (Section II-C).
 """
 import torch
 
@@ -13,12 +13,12 @@ EPS = 1e-12
 
 
 def symbol_power(s):
-    """Average power per complex token, (1/L)||s||^2, over the last two axes -> (..., 1, 1)."""
+    """Average power per complex symbol, (1/L)||s||^2, over the last two axes -> (..., 1, 1)."""
     return s.pow(2).sum(-1, keepdim=True).mean(-2, keepdim=True)
 
 
 def power_normalize(s):
-    """Scale each token vector to unit average power. Returns (normalized tokens, power)."""
+    """Scale each symbol vector to unit average power. Returns (normalized symbols, power)."""
     p = symbol_power(s)
     return s / p.clamp_min(EPS).sqrt(), p
 
@@ -32,11 +32,11 @@ def _snr_tensor(snr_db, s):
 
 
 def awgn(s, snr_db, generator=None):
-    """Add CN(0, 1/gamma) noise to unit-power tokens s of shape (..., L, 2).
+    """Add CN(0, 1/gamma) noise to unit-power symbols s of shape (..., L, 2).
 
-    snr_db: scalar or tensor broadcastable to s.shape[:-2] (per-sample SNR in dB); +inf gives a noiseless channel.
+    snr_db: scalar or tensor broadcastable to s.shape[:-2] (SNR in dB); +inf gives a noiseless channel.
     """
     snr = _snr_tensor(snr_db, s)
-    sigma = torch.sqrt(0.5 * 10.0 ** (-snr / 10.0))
+    sigma = torch.sqrt(0.5 * 10.0 ** (-snr / 10.0))  # per real dimension
     noise = torch.randn(s.shape, generator=generator, device=s.device, dtype=s.dtype)
     return s + sigma * noise

@@ -1,26 +1,23 @@
-# Multi-User Semantic Communication Based on Large Models
+# Task-Oriented Multi-User Semantic Communication System With Consensus Subset Sharing
 # Author: Huang Zhen
-# Last modified: 2026-10-04
-"""Groups of users that request semantically related images (content correlation).
+# Last modified: 2026-12-10
+"""Calibration and held-out halves of the evaluation images, and request groups of K users (Section V-A).
 
-Each group lists the images requested by K_max users; the group of K users is its first K columns, so that the
-settings with different K are nested. Groups are formed in the clean CLIP embedding space of one model
-(`sweep.grouping_model`) and reused by every model, SOR, and SNR (paired comparison):
-    high / medium : spherical k-means with clusters of about `cluster_size[corr]` images (20 and 200); a cluster is
-                    picked with probability proportional to its size and the K_max images are drawn uniformly in it
-    low           : K_max images drawn at random from the whole evaluation set
-    class         : the images of a group belong to the same ImageNet class
-No image appears twice in a group; groups may overlap.
+Every evaluation set (ImageNet validation set, MSCOCO 5k test set) is split at random into a calibration half and a
+held-out half; request groups are drawn inside one half only. Correlation levels:
+    high / medium: spherical k-means of the half's CLIP embeddings (mean cluster size 20 / 200); a cluster is drawn
+                   with probability proportional to its size and the K_max members uniformly inside it;
+    low:           K_max distinct random images of the half.
+Groups are drawn once with K_max = 8 users; the group of K users is its first K columns, so settings with different K
+are nested. Mixed-task groups hold n_cls ImageNet images (classification users) and n_ret MSCOCO images (retrieval
+users) drawn from one cluster of a joint k-means of both datasets (high / medium) or at random (low).
 """
-import os
-
 import numpy as np
 import torch
 
-from .paths import groups_dir
-from .store import EVAL_SETS, load_emb
-
-CORR_SEED = {"high": 1, "medium": 2, "low": 3, "class": 4}
+HALVES = ("cal", "test")                       # calibration half, held-out half
+CORR_ID = {"high": 1, "medium": 2, "low": 3}
+DS_ID = {"imagenet": 0, "coco": 1}
 
 
 @torch.no_grad()
@@ -36,7 +33,7 @@ def kmeans_cosine(emb, n_clusters, device, iters=30, seed=0):
 
 
 def make_cluster_groups(n_groups, k_max, assign, seed):
-    """Cluster chosen with probability proportional to its size, members drawn uniformly inside it."""
+    """Cluster chosen with probability proportional to its size, members uniform inside it."""
     rng = np.random.default_rng(seed)
     members = [np.flatnonzero(assign == c) for c in range(int(assign.max()) + 1)]
     members = [m for m in members if len(m) >= k_max]
@@ -45,43 +42,61 @@ def make_cluster_groups(n_groups, k_max, assign, seed):
     return np.stack([rng.choice(members[j], k_max, replace=False) for j in pick]).astype(np.int64)
 
 
-def make_groups(n_groups, k_max, corr, n_items, seed, labels=None):
-    """Random groups ('low') or groups of one class ('class'): an anchor image plus k_max - 1 other images."""
+def split_indices(n, seed):
+    """Random half split of the image indices 0..n-1: (calibration half, held-out half), each sorted."""
+    perm = np.random.default_rng(seed).permutation(n)
+    return np.sort(perm[: n // 2]), np.sort(perm[n // 2:])
+
+
+def group_seed(base, dataset, half, corr):
+    """Seed of the request groups of one (dataset, half, correlation level)."""
+    return int(base + 1000 * (1 + HALVES.index(half)) + 10 * DS_ID[dataset] + CORR_ID[corr])
+
+
+def half_groups(emb_half, idx_half, n_groups, k_max, corr, seed, dev, cluster_size):
+    """Request groups made only of the images of one half; returns global image indices (n_groups, k_max).
+
+    high / medium: spherical k-means of the half (mean cluster size cluster_size[corr]), cluster drawn with probability
+    proportional to its size and members uniformly inside it; low: k_max distinct random images of the half."""
+    n = len(idx_half)
     rng = np.random.default_rng(seed)
-    anchors = rng.integers(0, n_items, n_groups)
-    groups = np.empty((n_groups, k_max), dtype=np.int64)
-    groups[:, 0] = anchors
-    for g, a in enumerate(anchors):
-        if corr == "low":
-            m = rng.choice(n_items - 1, k_max - 1, replace=False)
-            groups[g, 1:] = m + (m >= a)
-        elif corr == "class":
-            pool = np.flatnonzero(labels == labels[a])
-            pool = pool[pool != a]
-            groups[g, 1:] = rng.choice(pool, k_max - 1, replace=False)
-        else:
-            raise ValueError(corr)
-    return groups
-
-
-def load_groups(dataset, corr, cfg, device):
-    """(n_groups, K_max) image indices of the evaluation set of `dataset`; built once and cached."""
-    sw = cfg["sweep"]
-    path = groups_dir() / f"{dataset}_{corr}_K{sw['K_max']}.npy"
-    if path.exists():
-        return np.load(path)
-    split = EVAL_SETS[dataset]["split"]
-    seed = cfg["seed"] + CORR_SEED[corr] + 10 * list(EVAL_SETS).index(dataset)
     if corr in ("high", "medium"):
-        emb = load_emb(sw["grouping_model"], split)
-        assign = kmeans_cosine(emb, max(2, len(emb) // sw["cluster_size"][corr]), device, seed=seed)
-        groups = make_cluster_groups(sw["n_groups"][dataset], sw["K_max"], assign, seed)
+        assign = kmeans_cosine(emb_half, max(2, n // cluster_size[corr]), dev, seed=seed)
+        local = make_cluster_groups(n_groups, k_max, assign, seed)
+    elif corr == "low":
+        local = np.stack([rng.choice(n, k_max, replace=False) for _ in range(n_groups)])
     else:
-        labels = load_emb(sw["grouping_model"], f"{split}_labels") if corr == "class" else None
-        n_items = len(load_emb(sw["grouping_model"], split, mmap=True))
-        groups = make_groups(sw["n_groups"][dataset], sw["K_max"], corr, n_items, seed, labels=labels)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.stem}.{os.getpid()}.npy")       # parallel runs may build the same file
-    np.save(tmp, groups)
-    os.replace(tmp, path)
-    return groups
+        raise ValueError(corr)
+    return np.asarray(idx_half)[local].astype(np.int64)
+
+
+def mixed_groups(emb_a, idx_a, emb_b, idx_b, n_groups, n_a, n_b, seed, dev, cluster_size=None):
+    """Mixed-task groups: n_a images of dataset A and n_b of dataset B in every group.
+
+    cluster_size=None: random images (low correlation). Otherwise a joint spherical k-means of A and B with mean
+    cluster size cluster_size; clusters with at least n_a images of A and n_b of B are eligible, a cluster is drawn with
+    probability proportional to its number of B images, and the members are drawn uniformly inside it.
+    Returns (groups_a (G, n_a), groups_b (G, n_b), info)."""
+    rng = np.random.default_rng(seed)
+    if cluster_size is None:
+        ga = np.stack([rng.choice(len(idx_a), n_a, replace=False) for _ in range(n_groups)])
+        gb = np.stack([rng.choice(len(idx_b), n_b, replace=False) for _ in range(n_groups)])
+        return np.asarray(idx_a)[ga], np.asarray(idx_b)[gb], {"rule": "random"}
+    E = np.concatenate([emb_a, emb_b]).astype(np.float32)
+    src = np.r_[np.zeros(len(emb_a), int), np.ones(len(emb_b), int)]
+    n_cl = max(2, len(E) // cluster_size)
+    assign = kmeans_cosine(E, n_cl, dev, seed=seed)
+    clusters = []
+    for c in range(int(assign.max()) + 1):
+        m = np.flatnonzero(assign == c)
+        a, b = m[src[m] == 0], m[src[m] == 1] - len(emb_a)
+        if len(a) >= n_a and len(b) >= n_b:
+            clusters.append((a, b))
+    w = np.array([len(b) for _, b in clusters], float)
+    pick = rng.choice(len(clusters), n_groups, p=w / w.sum())
+    ga = np.stack([rng.choice(clusters[j][0], n_a, replace=False) for j in pick])
+    gb = np.stack([rng.choice(clusters[j][1], n_b, replace=False) for j in pick])
+    n_b_cov = int(sum(len(b) for _, b in clusters))
+    info = {"rule": "joint k-means", "n_clusters": int(n_cl), "eligible_clusters": len(clusters),
+            "b_images_in_eligible": n_b_cov, "a_images_in_eligible": int(sum(len(a) for a, _ in clusters))}
+    return np.asarray(idx_a)[ga], np.asarray(idx_b)[gb], info
